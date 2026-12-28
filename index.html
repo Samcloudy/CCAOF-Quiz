@@ -14,9 +14,12 @@
   .progress-bar { height: 8px; background: #e5e7eb; border-radius: 99px; overflow: hidden; margin-bottom: 20px; }
   .progress-fill { height: 100%; background: linear-gradient(90deg,#4f46e5,#7c3aed); width: 0%; transition: width .3s ease; }
   .meta { display: flex; justify-content: space-between; font-size: 14px; color: #6b7280; margin-bottom: 16px; font-weight: 500; }
-  .scenario { background: #f9fafb; border-left: 4px solid #c7d2fe; padding: 12px 14px; border-radius: 8px;
-    font-size: 13.5px; color: #4b5563; line-height: 1.55; margin-bottom: 16px; }
-  .scenario b { color: #4338ca; display: block; margin-bottom: 4px; font-size: 12px; letter-spacing: .5px; }
+  .scenario { background: #f9fafb; border-left: 4px solid #c7d2fe; padding: 14px 16px; border-radius: 8px;
+    font-size: 18px; font-weight: 600; color: #1a1a2e; line-height: 1.5; margin-bottom: 16px; }
+  .scenario b { color: #4338ca; display: block; margin-bottom: 6px; font-size: 12px; letter-spacing: .5px; font-weight: 700; }
+  .scenario.collapsed .scenario-body { display: none; }
+  .scenario-toggle { color: #4338ca; font-size: 13px; font-weight: 600;
+    cursor: pointer; margin-top: 6px; display: inline-block; }
   .question { font-size: 18px; font-weight: 600; line-height: 1.5; margin-bottom: 20px; }
   .options { display: flex; flex-direction: column; gap: 10px; }
   .option { padding: 14px 18px; border: 2px solid #e5e7eb; border-radius: 10px; cursor: pointer;
@@ -38,15 +41,20 @@
   .feedback.correct-fb .title { color: #16a34a; }
   .feedback.wrong-fb .title { color: #dc2626; }
   .feedback .explanation { color: #374151; }
-  .nav { margin-top: 22px; display: flex; justify-content: space-between; align-items: center; }
-  .next-btn, .restart-btn, .start-btn { padding: 12px 26px; border: none; border-radius: 10px; font-size: 16px;
+  .nav { margin-top: 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .nav-btn { padding: 12px 26px; border: none; border-radius: 10px; font-size: 16px;
     font-weight: 600; cursor: pointer; transition: all .15s ease; }
+  .prev-btn { background: #fff; color: #4f46e5; border: 2px solid #4f46e5; }
+  .prev-btn:hover:not(:disabled) { background: #f5f3ff; }
+  .prev-btn:disabled { background: #f3f4f6; color: #9ca3af; border-color: #e5e7eb; cursor: not-allowed; }
   .next-btn { background: #4f46e5; color: #fff; margin-left: auto; }
   .next-btn:hover:not(:disabled) { background: #4338ca; }
   .next-btn:disabled { background: #d1d5db; cursor: not-allowed; color: #9ca3af; }
-  .restart-btn { background: #fff; color: #4f46e5; border: 2px solid #4f46e5; }
+  .restart-btn { background: #fff; color: #4f46e5; border: 2px solid #4f46e5; padding: 12px 26px;
+    border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; }
   .restart-btn:hover { background: #f5f3ff; }
-  .start-btn { background: #4f46e5; color: #fff; width: 100%; padding: 14px; font-size: 17px; }
+  .start-btn { background: #4f46e5; color: #fff; width: 100%; padding: 14px; font-size: 17px;
+    font-weight: 600; border: none; border-radius: 10px; cursor: pointer; }
   .start-btn:hover { background: #4338ca; }
   .start-btn:disabled { background: #d1d5db; color: #9ca3af; cursor: not-allowed; }
   .results { text-align: center; display: none; }
@@ -102,7 +110,10 @@
       <span class="title" id="feedbackTitle"></span>
       <span class="explanation" id="feedbackExplanation"></span>
     </div>
-    <div class="nav"><button class="next-btn" id="nextBtn" disabled>Next →</button></div>
+    <div class="nav">
+      <button class="nav-btn prev-btn" id="prevBtn" disabled>← Previous</button>
+      <button class="nav-btn next-btn" id="nextBtn" disabled>Next →</button>
+    </div>
   </div>
 
   <!-- RESULTS VIEW -->
@@ -193,6 +204,7 @@ const ALL = [
 // ---- State ----
 let questions = [], current = 0, score = 0, answered = false, wrongAnswers = [];
 let selectedCount = null;
+let answers = [];
 const $ = id => document.getElementById(id);
 
 // ---- Build count buttons: 5,10,15,...,70 ----
@@ -229,6 +241,7 @@ $("startBtn").onclick = () => {
   if ($("shuffleChk").checked) pool = shuffle(pool);
   questions = pool.slice(0, selectedCount);
   current = 0; score = 0; answered = false; wrongAnswers = [];
+  answers = new Array(questions.length).fill(null);
 
   $("startView").style.display = "none";
   $("resultsView").classList.remove("show");
@@ -237,15 +250,26 @@ $("startBtn").onclick = () => {
 };
 
 function renderQuestion() {
-  answered = false;
   const q = questions[current];
+  const rec = answers[current];
+  answered = rec !== null;
+
   $("qCounter").textContent = `Question ${current + 1} of ${questions.length}`;
   $("scoreTracker").textContent = `Score: ${score}`;
-  $("progressFill").style.width = `${(current / questions.length) * 100}%`;
+  $("progressFill").style.width = `${((current) / questions.length) * 100}%`;
 
   if (q.s) {
-    $("scenarioBox").innerHTML = `<b>SCENARIO</b>${q.s}`;
+    $("scenarioBox").innerHTML =
+      `<b>SCENARIO</b><span class="scenario-body">${q.s}</span>` +
+      `<span class="scenario-toggle" id="scenarioToggle">Show less ▲</span>`;
     $("scenarioBox").style.display = "block";
+    $("scenarioBox").classList.remove("collapsed");
+    const tog = $("scenarioToggle");
+    tog.onclick = () => {
+      const box = $("scenarioBox");
+      const collapsed = box.classList.toggle("collapsed");
+      tog.textContent = collapsed ? "Show scenario ▼" : "Show less ▲";
+    };
   } else {
     $("scenarioBox").style.display = "none";
   }
@@ -262,10 +286,32 @@ function renderQuestion() {
     container.appendChild(btn);
   });
 
-  $("feedback").className = "feedback";
-  $("feedbackTitle").textContent = "";
-  $("feedbackExplanation").textContent = "";
-  $("nextBtn").disabled = true;
+  const fb = $("feedback");
+  if (answered) {
+    const selected = rec.selected;
+    const optionEls = container.querySelectorAll(".option");
+    optionEls.forEach((el, i) => {
+      el.classList.add("disabled");
+      if (i === q.answer) el.classList.add("correct");
+      else if (i === selected) el.classList.add("wrong");
+      else el.classList.add("dimmed");
+    });
+    if (selected === q.answer) {
+      fb.className = "feedback show correct-fb";
+      $("feedbackTitle").textContent = "✓ Correct!";
+    } else {
+      fb.className = "feedback show wrong-fb";
+      $("feedbackTitle").textContent = `✗ Incorrect — correct answer: ${LETTERS[q.answer]}. ${q.options[q.answer]}`;
+    }
+    $("feedbackExplanation").textContent = q.explanation || "";
+  } else {
+    fb.className = "feedback";
+    $("feedbackTitle").textContent = "";
+    $("feedbackExplanation").textContent = "";
+  }
+
+  $("prevBtn").disabled = current === 0;
+  $("nextBtn").disabled = !answered;
   $("nextBtn").textContent = current === questions.length - 1 ? "Finish ✓" : "Next →";
 }
 
@@ -273,6 +319,8 @@ function selectOption(selected) {
   if (answered) return;
   answered = true;
   const q = questions[current];
+  answers[current] = { selected: selected, answered: true };
+
   const isCorrect = selected === q.answer;
   const optionEls = $("optionsContainer").querySelectorAll(".option");
   optionEls.forEach((el, i) => {
@@ -301,6 +349,10 @@ $("nextBtn").onclick = () => {
   else showResults();
 };
 
+$("prevBtn").onclick = () => {
+  if (current > 0) { current--; renderQuestion(); }
+};
+
 function showResults() {
   $("quizView").style.display = "none";
   $("resultsView").classList.add("show");
@@ -327,8 +379,8 @@ function showResults() {
 }
 
 $("restartBtn").onclick = () => {
-  // Back to start screen for a new quiz
   current = 0; score = 0; answered = false; wrongAnswers = [];
+  answers = [];
   $("resultsView").classList.remove("show");
   $("quizView").style.display = "none";
   $("startView").style.display = "block";
